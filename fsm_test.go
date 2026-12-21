@@ -9,6 +9,12 @@ import (
 	. "github.com/smartystreets/goconvey/convey"
 )
 
+var (
+	errNotCaptured    = errors.New("payment not captured")
+	errEnterFailed    = errors.New("enter failed")
+	errObserverFailed = errors.New("observer failed")
+)
+
 type orderState string
 
 const (
@@ -43,7 +49,7 @@ func orderMachine() *Machine[orderState, orderEvent, *order] {
 		Transition(paid, cancel, cancelled).
 		Guard(paid, ship, func(_ context.Context, o *order) error {
 			if !o.Paid {
-				return fmt.Errorf("payment not captured")
+				return errNotCaptured
 			}
 			return nil
 		}).
@@ -107,7 +113,7 @@ func TestCallbacksAndRollback(t *testing.T) {
 	ctx := context.Background()
 
 	Convey("Given a machine whose enter callback fails", t, func() {
-		boom := errors.New("enter failed")
+		boom := errEnterFailed
 		m, _ := New[orderState, orderEvent, *order](draft,
 			func(o *order) orderState { return orderState(o.Status) },
 			func(o *order, s orderState) { o.Status = string(s) },
@@ -196,7 +202,7 @@ func TestObserve(t *testing.T) {
 	})
 
 	Convey("Given an observer that errors", t, func() {
-		boom := errors.New("observer failed")
+		boom := errObserverFailed
 		m, _ := New[orderState, orderEvent, *order](draft, get, set).
 			Transition(draft, pay, paid).
 			Observe(func(_ context.Context, _ *order, _ orderState, _ orderEvent, _ orderState) error { return boom }).
@@ -260,7 +266,7 @@ func TestBuildErrors(t *testing.T) {
 			Transition(draft, pay, cancelled).
 			Build()
 		Convey("Then Build fails", func() {
-			So(err, ShouldNotBeNil)
+			So(errors.Is(err, ErrConfig), ShouldBeTrue)
 			So(err.Error(), ShouldContainSubstring, "duplicate transition")
 		})
 	})
@@ -271,7 +277,7 @@ func TestBuildErrors(t *testing.T) {
 			Guard(paid, ship, func(_ context.Context, _ *order) error { return nil }).
 			Build()
 		Convey("Then Build fails", func() {
-			So(err, ShouldNotBeNil)
+			So(errors.Is(err, ErrConfig), ShouldBeTrue)
 			So(err.Error(), ShouldContainSubstring, "undeclared transition")
 		})
 	})
@@ -281,14 +287,14 @@ func TestBuildErrors(t *testing.T) {
 			Transition(draft, pay, paid).
 			Build()
 		Convey("Then Build fails", func() {
-			So(err, ShouldNotBeNil)
+			So(errors.Is(err, ErrConfig), ShouldBeTrue)
 		})
 	})
 
 	Convey("Given no transitions", t, func() {
 		_, err := New[orderState, orderEvent, *order](draft, get, set).Build()
 		Convey("Then Build fails", func() {
-			So(err, ShouldNotBeNil)
+			So(errors.Is(err, ErrConfig), ShouldBeTrue)
 		})
 	})
 }

@@ -78,6 +78,10 @@ var ErrNoTransition = errors.New("fsmx: no transition")
 // error) when a guard blocks an otherwise-valid transition.
 var ErrGuard = errors.New("fsmx: guard rejected")
 
+// ErrConfig wraps every error that Build returns for a misconfigured machine,
+// such as a duplicate transition or a nil callback.
+var ErrConfig = errors.New("fsmx: invalid configuration")
+
 // Callback runs against the model during a transition. Returning an error aborts
 // the transition with the state unchanged (see Fire for exactly when).
 type Callback[M any] func(ctx context.Context, model M) error
@@ -124,7 +128,7 @@ type transition[S, E comparable] struct {
 // writing accessor functions.
 type Stateful[S comparable] interface {
 	GetState() S
-	SetState(S)
+	SetState(state S)
 }
 
 // NewFor begins building a machine for a model that implements Stateful[S] — the

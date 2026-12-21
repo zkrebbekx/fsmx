@@ -13,17 +13,17 @@ import (
 // State and event values are printed with %v, so use simple identifier-like
 // constants (string or int) for a clean diagram.
 func (m *Machine[S, E, M]) Mermaid() string {
-	return m.mermaid(nil)
+	return m.diagram(nil)
 }
 
 // MermaidFor is Mermaid with the model's current state highlighted, for a live
 // "where is this entity now" diagram.
 func (m *Machine[S, E, M]) MermaidFor(model M) string {
 	cur := m.get(model)
-	return m.mermaid(&cur)
+	return m.diagram(&cur)
 }
 
-func (m *Machine[S, E, M]) mermaid(highlight *S) string {
+func (m *Machine[S, E, M]) diagram(highlight *S) string {
 	var b strings.Builder
 	b.WriteString("stateDiagram-v2\n")
 	fmt.Fprintf(&b, "  [*] --> %v\n", m.initial)

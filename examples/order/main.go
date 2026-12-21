@@ -13,6 +13,9 @@ import (
 	"github.com/zkrebbekx/fsmx"
 )
 
+// ErrPaymentNotCaptured blocks shipping an order that is not paid for.
+var ErrPaymentNotCaptured = errors.New("payment not captured")
+
 type OrderState string
 
 const (
@@ -33,6 +36,7 @@ const (
 // Order owns its state via the embedded Field, so NewFor needs no accessors.
 type Order struct {
 	fsmx.Field[OrderState]
+
 	PaymentCaptured bool
 }
 
@@ -44,7 +48,7 @@ func main() {
 		Transition(Paid, Cancel, Cancelled).
 		Guard(Paid, Ship, func(_ context.Context, o *Order) error {
 			if !o.PaymentCaptured {
-				return errors.New("payment not captured")
+				return ErrPaymentNotCaptured
 			}
 			return nil
 		}).
