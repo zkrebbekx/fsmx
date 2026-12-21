@@ -1,6 +1,9 @@
 package fsmx
 
-import "fmt"
+import (
+	"fmt"
+	"slices"
+)
 
 // Builder accumulates a machine's transitions and callbacks and freezes them with
 // Build. Its methods chain. A configuration error (a duplicate transition, a nil
@@ -16,7 +19,7 @@ type Builder[S, E comparable, M any] struct {
 func (b *Builder[S, E, M]) Transition(from S, ev E, to S) *Builder[S, E, M] {
 	key := edge[S, E]{from, ev}
 	if _, dup := b.m.transitions[key]; dup {
-		b.fail("duplicate transition from %v on %v", from, ev)
+		b.failf("duplicate transition from %v on %v", from, ev)
 		return b
 	}
 	b.m.transitions[key] = to
@@ -32,7 +35,7 @@ func (b *Builder[S, E, M]) Transition(from S, ev E, to S) *Builder[S, E, M] {
 // per-transition callbacks; an error rolls the transition back.
 func (b *Builder[S, E, M]) Observe(fn Observer[S, E, M]) *Builder[S, E, M] {
 	if fn == nil {
-		b.fail("nil observer")
+		b.failf("nil observer")
 		return b
 	}
 	b.m.observers = append(b.m.observers, fn)
@@ -42,13 +45,7 @@ func (b *Builder[S, E, M]) Observe(fn Observer[S, E, M]) *Builder[S, E, M] {
 // appendUnique appends each value not already present, preserving order.
 func appendUnique[T comparable](dst []T, vals ...T) []T {
 	for _, v := range vals {
-		found := false
-		for _, existing := range dst {
-			if existing == v {
-				found = true
-				break
-			}
-		}
+		found := slices.Contains(dst, v)
 		if !found {
 			dst = append(dst, v)
 		}
@@ -62,11 +59,11 @@ func appendUnique[T comparable](dst []T, vals ...T) []T {
 func (b *Builder[S, E, M]) Guard(from S, ev E, fn Callback[M]) *Builder[S, E, M] {
 	key := edge[S, E]{from, ev}
 	if _, ok := b.m.transitions[key]; !ok {
-		b.fail("guard for undeclared transition from %v on %v", from, ev)
+		b.failf("guard for undeclared transition from %v on %v", from, ev)
 		return b
 	}
 	if fn == nil {
-		b.fail("nil guard from %v on %v", from, ev)
+		b.failf("nil guard from %v on %v", from, ev)
 		return b
 	}
 	b.m.guards[key] = append(b.m.guards[key], fn)
@@ -91,12 +88,12 @@ func (b *Builder[S, E, M]) OnExit(s S, fns ...Callback[M]) *Builder[S, E, M] {
 func (b *Builder[S, E, M]) OnTransition(from S, ev E, fns ...Callback[M]) *Builder[S, E, M] {
 	key := edge[S, E]{from, ev}
 	if _, ok := b.m.transitions[key]; !ok {
-		b.fail("OnTransition for undeclared transition from %v on %v", from, ev)
+		b.failf("OnTransition for undeclared transition from %v on %v", from, ev)
 		return b
 	}
 	for _, fn := range fns {
 		if fn == nil {
-			b.fail("nil OnTransition callback from %v on %v", from, ev)
+			b.failf("nil OnTransition callback from %v on %v", from, ev)
 			return b
 		}
 		b.m.onTrans[key] = append(b.m.onTrans[key], fn)
@@ -111,10 +108,10 @@ func (b *Builder[S, E, M]) Build() (*Machine[S, E, M], error) {
 		return nil, b.err
 	}
 	if b.m.get == nil || b.m.set == nil {
-		return nil, fmt.Errorf("fsmx: New requires non-nil get and set accessors")
+		return nil, fmt.Errorf("%w: New requires non-nil get and set accessors", ErrConfig)
 	}
 	if len(b.m.transitions) == 0 {
-		return nil, fmt.Errorf("fsmx: machine has no transitions")
+		return nil, fmt.Errorf("%w: machine has no transitions", ErrConfig)
 	}
 	return b.m, nil
 }
@@ -122,7 +119,7 @@ func (b *Builder[S, E, M]) Build() (*Machine[S, E, M], error) {
 func (b *Builder[S, E, M]) addState(dst map[S][]Callback[M], what string, s S, fns []Callback[M]) *Builder[S, E, M] {
 	for _, fn := range fns {
 		if fn == nil {
-			b.fail("nil %s callback for %v", what, s)
+			b.failf("nil %s callback for %v", what, s)
 			return b
 		}
 		dst[s] = append(dst[s], fn)
@@ -130,8 +127,8 @@ func (b *Builder[S, E, M]) addState(dst map[S][]Callback[M], what string, s S, f
 	return b
 }
 
-func (b *Builder[S, E, M]) fail(format string, args ...any) {
+func (b *Builder[S, E, M]) failf(format string, args ...any) {
 	if b.err == nil { // keep the first error
-		b.err = fmt.Errorf("fsmx: "+format, args...)
+		b.err = fmt.Errorf("%w: %s", ErrConfig, fmt.Sprintf(format, args...))
 	}
 }

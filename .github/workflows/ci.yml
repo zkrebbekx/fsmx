@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        go: ["1.24", "1.25"]
+        go: ["1.26", "1.27"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -32,7 +32,7 @@ jobs:
       - name: Test
         run: go test -race -coverpkg=./... -coverprofile=coverage.txt -covermode=atomic ./...
       - name: Upload coverage
-        if: matrix.go == '1.24'
+        if: matrix.go == '1.26'
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           files: ./coverage.txt
@@ -48,9 +48,52 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          go-version: "1.24"
+          go-version: "1.27"
           cache: true
       - name: golangci-lint
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9
         with:
-          version: latest
+          # Pinned, so a new linter release cannot fail a build that did not
+          # change. Bump it on purpose and fix what it finds.
+          version: v2.16.0
+
+  hygiene:
+    name: tidy, fmt, vet, fix
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: "1.27"
+          cache: true
+      # Each step fails when it would change a file, and prints the change.
+      - name: go.mod and go.sum are tidy
+        run: go mod tidy -diff
+      - name: Code is gofmt-formatted
+        run: |
+          unformatted=$(gofmt -s -l .)
+          if [ -n "$unformatted" ]; then
+            echo "Run gofmt -s -w on:"
+            echo "$unformatted"
+            exit 1
+          fi
+      - name: go vet
+        run: go vet ./...
+      - name: go fix (modernizers) has nothing to change
+        run: go fix -diff ./...
+
+  ast-grep:
+    name: ast-grep rules
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install ast-grep
+        run: npm install --global @ast-grep/cli@0.51.4
+      - name: Test the rules against their examples
+        run: ast-grep test --skip-snapshot-tests
+      - name: Scan the code
+        run: ast-grep scan

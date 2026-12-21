@@ -8,6 +8,9 @@ import (
 	"github.com/zkrebbekx/fsmx"
 )
 
+// ErrPaymentNotCaptured blocks shipping an order that is not paid for.
+var ErrPaymentNotCaptured = errors.New("payment not captured")
+
 // The running example: an Order moves Draft -> Paid -> Shipped, and can be
 // Cancelled from Draft or Paid.
 //
@@ -36,6 +39,7 @@ const (
 // what lets us use NewFor below with no accessor functions.
 type Order struct {
 	fsmx.Field[OrderState]
+
 	PaymentCaptured bool
 }
 
@@ -51,7 +55,7 @@ func orderMachine() *fsmx.Machine[OrderState, OrderEvent, *Order] {
 		// A guard: a precondition that decides whether Ship may proceed.
 		Guard(Paid, Ship, func(_ context.Context, o *Order) error {
 			if !o.PaymentCaptured {
-				return errors.New("payment not captured")
+				return ErrPaymentNotCaptured
 			}
 			return nil
 		}).
