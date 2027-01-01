@@ -33,7 +33,7 @@ jobs:
         run: go test -race -coverpkg=./... -coverprofile=coverage.txt -covermode=atomic ./...
       - name: Upload coverage
         if: matrix.go == '1.26'
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         with:
           files: ./coverage.txt
           token: ${{ secrets.CODECOV_TOKEN }}
@@ -51,7 +51,7 @@ jobs:
           go-version: "1.27"
           cache: true
       - name: golangci-lint
-        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9
+        uses: golangci/golangci-lint-action@7ea8a6a1a5d2fe712d3dd4b2c555144a110eb5b6 # v10.0.0
         with:
           # Pinned, so a new linter release cannot fail a build that did not
           # change. Bump it on purpose and fix what it finds.
